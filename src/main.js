@@ -1,14 +1,36 @@
 import { Chess } from "chess.js";
 import "./style.css";
 const game=new Chess();
+const SAVE_KEY="ai-chess-arena-game-v1";
 const app=document.querySelector("#app");
 const icons={wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"};
 app.innerHTML=`
 <header><div class="brand">♞ AI CHESS ARENA</div><div class="edition">CHAT EDITION</div></header>
 <section class="card"><div class="status"><strong id="status">Ход белых</strong><span id="turn">ХОД 1</span></div><div id="board" class="board"></div></section>
-<section class="card"><label for="move">Введи координаты хода</label><input id="move" placeholder="E2→E4" autocomplete="off" autocapitalize="characters"><div class="buttons"><button id="submit">Сделать ход</button><button class="secondary" id="undo">Отменить</button><button class="secondary" id="reset">Новая партия</button></div><p class="hint">Формат: E2→E4. Превращение пешки: A7→A8=Q (Q - ферзь, R - ладья, B - слон, N - конь). Рокировка вводится ходом короля.</p><div id="error" class="error"></div></section>
-<section class="card"><div class="status"><strong>Расположение фигур</strong><span>КОПИРОВАНИЕ</span></div><p class="hint">Скопируй позиции для передачи ИИ.</p><div class="buttons"><button class="secondary" id="copyWhite">Белые</button><button class="secondary" id="copyBlack">Чёрные</button><button class="secondary" id="copyAll">Все фигуры</button></div><div id="copyStatus" class="hint" aria-live="polite"></div></section><section class="card"><div class="status"><strong>История партии</strong><span id="count">0 полуходов</span></div><pre id="history">Пока ходов нет.</pre></section><footer>Ходы проверяются по официальным правилам шахмат.</footer>`;
+<section class="card"><label for="move">Введи координаты хода</label><input id="move" placeholder="E2→E4" autocomplete="off" autocapitalize="characters"><div class="buttons"><button id="submit">Сделать ход</button><button class="secondary" id="undo">Отменить</button><button class="secondary" id="reset">Новая партия</button></div><p class="hint">Формат: E2→E4. Превращение пешки: A7→A8=Q (Q - ферзь, R - ладья, B - слон, N - конь). Рокировка вводится ходом короля.</p><div id="error" class="error"></div><div id="saveStatus" class="hint" aria-live="polite">Автосохранение включено</div></section>
+<section class="card"><div class="status"><strong>Расположение фигур</strong><span>КОПИРОВАНИЕ</span></div><p class="hint">Скопируй позиции для передачи ИИ.</p><div class="buttons"><button class="secondary" id="copyWhite">Белые</button><button class="secondary" id="copyBlack">Чёрные</button><button class="secondary" id="copyAll">Все фигуры</button></div><div id="copyStatus" class="hint" aria-live="polite"></div></section><section class="card"><div class="status"><strong>История партии</strong><span id="count">0 полуходов</span></div><pre id="history">Пока ходов нет.</pre></section><footer>Ходы проверяются по официальным правилам шахмат. Партия автоматически сохраняется на этом устройстве.</footer>`;
 const $=s=>document.querySelector(s);
+function saveGame(){
+ try{
+  localStorage.setItem(SAVE_KEY,JSON.stringify({pgn:game.pgn(),fen:game.fen(),savedAt:Date.now()}));
+  $("#saveStatus").textContent="Партия сохранена на устройстве";
+ }catch{
+  $("#saveStatus").textContent="Не удалось сохранить партию";
+ }
+}
+function restoreGame(){
+ try{
+  const raw=localStorage.getItem(SAVE_KEY);
+  if(!raw)return false;
+  const saved=JSON.parse(raw);
+  if(typeof saved.pgn!=="string"||!saved.pgn.trim())return false;
+  game.loadPgn(saved.pgn);
+  return true;
+ }catch{
+  try{localStorage.removeItem(SAVE_KEY)}catch{}
+  return false;
+ }
+}
 function render(){
  const board=$("#board");board.innerHTML="";
  game.board().forEach((row,r)=>row.forEach((piece,c)=>{
@@ -22,18 +44,19 @@ function render(){
  $("#turn").textContent="ХОД "+game.moveNumber();
  const h=game.history();$("#history").textContent=h.length?h.reduce((a,m,i)=>{if(i%2===0)a.push((Math.floor(i/2)+1)+". "+m);else a[a.length-1]+="   "+m;return a},[]).join("\n"):"Пока ходов нет.";
  $("#count").textContent=h.length+" полуходов";$("#submit").disabled=game.isGameOver();
+ $("#undo").disabled=h.length===0;
 }
 function submit(){
  $("#error").textContent="";
  const s=$("#move").value.trim().toUpperCase().replace(/\s/g,"").replace("→","").replace("-","");
  const m=s.match(/^([A-H][1-8])([A-H][1-8])(?:=([QRBN]))?$/);
  if(!m){$("#error").textContent="Формат: E2→E4. Для превращения: A7→A8=Q.";return}
- try{game.move({from:m[1].toLowerCase(),to:m[2].toLowerCase(),promotion:(m[3]||"q").toLowerCase()});$("#move").value="";render()}
+ try{game.move({from:m[1].toLowerCase(),to:m[2].toLowerCase(),promotion:(m[3]||"q").toLowerCase()});$("#move").value="";saveGame();render()}
  catch{$("#error").textContent="Недопустимый ход. Проверь координаты и чей сейчас ход."}
 }
 $("#submit").onclick=submit;$("#move").addEventListener("keydown",e=>{if(e.key==="Enter")submit()});
-$("#undo").onclick=()=>{game.undo();$("#error").textContent="";render()};
-$("#reset").onclick=()=>{game.reset();$("#move").value="";$("#error").textContent="";render()};
+$("#undo").onclick=()=>{if(game.undo()){saveGame();$("#error").textContent="";render()}};
+$("#reset").onclick=()=>{if(!confirm("Начать новую партию? Текущая партия будет заменена."))return;game.reset();$("#move").value="";$("#error").textContent="";saveGame();render()};
 
 function piecePositions(filter){
  const names={k:"король",q:"ферзь",r:"ладья",b:"слон",n:"конь",p:"пешка"};
@@ -65,4 +88,7 @@ $("#copyWhite").onclick=()=>copyPositions("w");
 $("#copyBlack").onclick=()=>copyPositions("b");
 $("#copyAll").onclick=()=>copyPositions("all");
 
+const restored=restoreGame();
 render();
+if(restored)$("#saveStatus").textContent="Предыдущая партия восстановлена";
+else saveGame();
