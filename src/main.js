@@ -7,7 +7,7 @@ app.innerHTML=`
 <header><div class="brand">♞ AI CHESS ARENA</div><div class="edition">CHAT EDITION</div></header>
 <section class="card"><div class="status"><strong id="status">Ход белых</strong><span id="turn">ХОД 1</span></div><div id="board" class="board"></div></section>
 <section class="card"><label for="move">Введи координаты хода</label><input id="move" placeholder="E2→E4" autocomplete="off" autocapitalize="characters"><div class="buttons"><button id="submit">Сделать ход</button><button class="secondary" id="undo">Отменить</button><button class="secondary" id="reset">Новая партия</button></div><p class="hint">Формат: E2→E4. Превращение пешки: A7→A8=Q (Q - ферзь, R - ладья, B - слон, N - конь). Рокировка вводится ходом короля.</p><div id="error" class="error"></div></section>
-<section class="card"><div class="status"><strong>История партии</strong><span id="count">0 полуходов</span></div><pre id="history">Пока ходов нет.</pre></section><footer>Ходы проверяются по официальным правилам шахмат.</footer>`;
+<section class="card"><div class="status"><strong>Расположение фигур</strong><span>КОПИРОВАНИЕ</span></div><p class="hint">Скопируй позиции для передачи ИИ.</p><div class="buttons"><button class="secondary" id="copyWhite">Белые</button><button class="secondary" id="copyBlack">Чёрные</button><button class="secondary" id="copyAll">Все фигуры</button></div><div id="copyStatus" class="hint" aria-live="polite"></div></section><section class="card"><div class="status"><strong>История партии</strong><span id="count">0 полуходов</span></div><pre id="history">Пока ходов нет.</pre></section><footer>Ходы проверяются по официальным правилам шахмат.</footer>`;
 const $=s=>document.querySelector(s);
 function render(){
  const board=$("#board");board.innerHTML="";
@@ -34,4 +34,35 @@ function submit(){
 $("#submit").onclick=submit;$("#move").addEventListener("keydown",e=>{if(e.key==="Enter")submit()});
 $("#undo").onclick=()=>{game.undo();$("#error").textContent="";render()};
 $("#reset").onclick=()=>{game.reset();$("#move").value="";$("#error").textContent="";render()};
+
+function piecePositions(filter){
+ const names={k:"король",q:"ферзь",r:"ладья",b:"слон",n:"конь",p:"пешка"};
+ const rows=[];
+ game.board().forEach((row,r)=>row.forEach((piece,c)=>{
+  if(!piece || (filter!=="all" && piece.color!==filter)) return;
+  const square=String.fromCharCode(97+c)+(8-r);
+  rows.push({color:piece.color,square,name:names[piece.type]});
+ }));
+ const labels={w:"Белые",b:"Чёрные"};
+ const selected=filter==="all"?["w","b"]:[filter];
+ return selected.map(color=>{
+  const list=rows.filter(p=>p.color===color);
+  return labels[color]+":\n"+(list.length?list.map(p=>p.name+" - "+p.square).join("\n"):"фигур нет");
+ }).join("\n\n");
+}
+async function copyPositions(filter){
+ const value=piecePositions(filter);
+ try{
+  await navigator.clipboard.writeText(value);
+  $("#copyStatus").textContent="Координаты скопированы. Можно вставить их в чат с ИИ.";
+ }catch{
+  const area=document.createElement("textarea");area.value=value;document.body.append(area);area.select();
+  const ok=document.execCommand("copy");area.remove();
+  $("#copyStatus").textContent=ok?"Координаты скопированы.":"Не удалось скопировать. Попробуй ещё раз.";
+ }
+}
+$("#copyWhite").onclick=()=>copyPositions("w");
+$("#copyBlack").onclick=()=>copyPositions("b");
+$("#copyAll").onclick=()=>copyPositions("all");
+
 render();
